@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>本地聊天记录查看器（微信 / QQ）</title>
+<link rel="stylesheet" href="/web/vendor/element-plus.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body, #app { height: 100%; margin: 0; }
+  body { background: #eef1f5; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color:#1f2329; }
+  [v-cloak]{ display:none; }
+  .app-shell{ height:100vh; }
+  .topbar{ display:flex; align-items:center; gap:14px; height:56px; padding:0 18px; background:#fff; border-bottom:1px solid #e3e6eb; }
+  .brand{ font-size:17px; font-weight:600; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  .brand .logo{ width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#07c160,#0aa36d);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700; }
+  .brand .logo.qq{ background:linear-gradient(135deg,#12b7f5,#1677ff); }
+  .grow{ flex:1; }
+  .status-dot{ width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px; }
+  .st-ok{ background:#07c160;} .st-bad{ background:#f56c6c;} .st-idle{ background:#c0c4cc;}
+  .body-wrap{ display:flex; height:calc(100vh - 56px); overflow:hidden; }
+
+  /* left panel */
+  .aside{ width:340px; min-width:340px; background:#fff; border-right:1px solid #e3e6eb; display:flex; flex-direction:column; }
+  .aside-head{ padding:12px 12px 0; }
+  .aside-list{ flex:1; overflow-y:auto; }
+  .list-item{ display:flex; gap:10px; padding:10px 14px; cursor:pointer; border-bottom:1px solid #f0f2f5; align-items:center; }
+  .list-item:hover{ background:#f5f7fa; }
+  .list-item.active{ background:#e8f7ee; }
+  .list-item.active.qq-mode{ background:#e8f4ff; }
+  .avatar{ width:40px;height:40px;border-radius:8px;flex:0 0 40px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:15px; }
+  .li-main{ flex:1; min-width:0; }
+  .li-title{ font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .li-sub{ font-size:12px; color:#8a9099; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px; }
+  .li-time{ font-size:11px; color:#a8adb5; white-space:nowrap; }
+  .empty-mini{ color:#a8adb5; text-align:center; padding:40px 0; font-size:13px; }
+
+  /* main */
+  .main{ flex:1; display:flex; flex-direction:column; min-width:0; background:#f5f6f8; }
+  .chat-title{ height:54px; display:flex; align-items:center; gap:12px; padding:0 18px; background:#fff; border-bottom:1px solid #e3e6eb; }
+  .chat-title .name{ font-size:15px; font-weight:600; }
+  .chat-title .sid{ font-size:12px; color:#9aa0a8; }
+  .toolbar{ display:flex; align-items:center; gap:10px; padding:8px 18px; background:#fff; border-bottom:1px solid #eef0f3; flex-wrap:wrap; }
+  .toolbar .el-date-editor.el-input__wrapper{ flex:0 0 260px; width:260px; max-width:260px; }
+  .msg-scroll{ flex:1; overflow-y:auto; padding:22px 28px; }
+  .msg-day{ text-align:center; margin:14px 0; }
+  .msg-day span{ background:#dadfe6; color:#fff; font-size:12px; padding:2px 10px; border-radius:10px; }
+  .msg-row{ display:flex; margin:14px 0; align-items:flex-start; gap:10px; }
+  .msg-row.right{ flex-direction:row-reverse; }
+  .msg-col{ max-width:68%; display:flex; flex-direction:column; }
+  .msg-row.right .msg-col{ align-items:flex-end; }
+  .msg-meta{ font-size:12px; color:#9aa0a8; margin:0 4px 4px; }
+  .bubble{ padding:9px 12px; border-radius:10px; font-size:14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; background:#fff; box-shadow:0 1px 1px rgba(0,0,0,.04); }
+  .msg-row.left .bubble{ border-top-left-radius:2px; }
+  .msg-row.right .bubble{ background:#95ec69; border-top-right-radius:2px; }
+  .msg-row.right.qq-mode .bubble{ background:#c7e7ff; }
+  .msg-system{ text-align:center; margin:10px 0; }
+  .msg-system span{ font-size:12px; color:#9aa0a8; background:#e9ecf1; padding:3px 10px; border-radius:10px; }
+  .media-tag{ display:inline-flex; align-items:center; gap:4px; color:#576b95; }
+  .muted{ color:#a8adb5; }
+  .chat-empty{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#a8adb5; gap:12px; }
+  .chat-empty .big{ font-size:52px; opacity:.5; }
+  .pager{ padding:10px 18px; background:#fff; border-top:1px solid #eef0f3; display:flex; justify-content:center; }
+  .search-results{ flex:1; overflow-y:auto; padding:18px 24px; }
+  .sr-item{ background:#fff; border-radius:8px; padding:12px 14px; margin-bottom:10px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+  .sr-item .sr-head{ font-size:12px; color:#9aa0a8; margin-bottom:6px; display:flex; gap:10px; }
+  .sr-item .sr-body{ font-size:14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .sr-item mark{ background:#fff2b8; padding:0 1px; }
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+  <el-container class="app-shell" direction="vertical">
+    <div class="topbar">
+      <div class="brand">
+        <span class="logo" :class="{qq: currentSource==='qq'}">{{ currentSource==='qq' ? 'Q' : '微' }}</span>
+        {{ currentSource==='qq' ? 'QQ 聊天记录' : '微信聊天记录' }}
+      </div>
+      <el-radio-group v-model="currentSource" size="small" @change="onSourceChange" style="margin-left:8px">
+        <el-radio-button v-for="src in sources" :key="src.id" :value="src.id" :disabled="!src.ready">
+          {{ src.name }}
+        </el-radio-button>
+      </el-radio-group>
+      <div class="grow"></div>
+      <el-input v-model="globalKeyword" :placeholder="'全库搜索'+(currentSource==='qq'?'QQ':'微信')+'消息，回车搜索…'" clearable style="width:270px"
+                @keyup.enter="doSearch" @clear="showSearch=false">
+        <template #prefix><span style="color:#a8adb5">🔍</span></template>
+      </el-input>
+      <el-button size="small" @click="manualRefresh" :loading="refreshing">同步最新</el-button>
+      <span class="status-dot" :class="health==='ok'?'st-ok':(health?'st-bad':'st-idle')"></span>
+      <span style="font-size:12px;color:#8a9099">{{ healthText }}</span>
+    </div>
+
+    <div class="body-wrap">
+      <!-- 左侧列表 -->
+      <div class="aside">
+        <div class="aside-head">
+          <el-input v-model="listFilter" placeholder="筛选…" clearable size="default"
+                    @keyup.enter="reloadList" @clear="reloadList" style="margin-bottom:8px">
+            <template #append><el-button @click="reloadList">筛选</el-button></template>
+          </el-input>
+          <el-tabs v-model="activeTab" @tab-change="onTabChange" stretch>
+            <el-tab-pane label="会话" name="sessions"></el-tab-pane>
+            <el-tab-pane label="联系人" name="contacts"></el-tab-pane>
+            <el-tab-pane label="群聊" name="chatrooms"></el-tab-pane>
+          </el-tabs>
+        </div>
+        <div class="aside-list" v-loading="listLoading">
+          <template v-if="activeTab==='sessions'">
+            <div v-for="s in sessions" :key="s.username" class="list-item"
+                 :class="{active: current && current.talker===s.username, 'qq-mode': currentSource==='qq'}"
+                 @click="openChat(s.username, s.nick_name||s.username)">
+              <div class="avatar" :style="avatarStyle(s.username)">{{ initial(s.nick_name||s.username) }}</div>
+              <div class="li-main">
+                <div class="li-title">{{ s.nick_name || s.username }}</div>
+                <div class="li-sub">{{ s.content || '（无摘要）' }}</div>
+              </div>
+              <div class="li-time">{{ shortTime(s.time) }}</div>
+            </div>
+            <div v-if="!sessions.length" class="empty-mini">无会话</div>
+            <div v-if="sessions.length < sessionsTotal" class="empty-mini">
+              <el-button text type="primary" @click="loadList('sessions',true)">加载更多（{{sessions.length}}/{{sessionsTotal}}）</el-button>
+            </div>
+          </template>
+
+          <template v-if="activeTab==='contacts'">
+            <div v-for="c in contacts" :key="c.username" class="list-item"
+                 :class="{active: current && current.talker===c.username, 'qq-mode': currentSource==='qq'}"
+                 @click="openChat(c.username, displayContact(c))">
+              <div class="avatar" :style="avatarStyle(c.username)">{{ initial(displayContact(c)) }}</div>
+              <div class="li-main">
+                <div class="li-title">{{ displayContact(c) }}</div>
+                <div class="li-sub">{{ c.alias || c.username }}</div>
+              </div>
+            </div>
+            <div v-if="!contacts.length" class="empty-mini">无联系人</div>
+            <div v-if="contacts.length < contactsTotal" class="empty-mini">
+              <el-button text type="primary" @click="loadList('contacts',true)">加载更多（{{contacts.length}}/{{contactsTotal}}）</el-button>
+            </div>
+          </template>
+
+          <template v-if="activeTab==='chatrooms'">
+            <div v-for="r in chatrooms" :key="r.name" class="list-item"
+                 :class="{active: current && current.talker===r.name, 'qq-mode': currentSource==='qq'}"
+                 @click="openChat(r.name, r.nick_name||r.remark||r.name)">
+              <div class="avatar" :style="avatarStyle(r.name)">{{ initial(r.nick_name||r.remark||r.name) }}</div>
+              <div class="li-main">
+                <div class="li-title">{{ r.nick_name || r.remark || r.name }}</div>
+                <div class="li-sub">{{ r.user_count }} 人 · {{ shortGroupId(r.name) }}</div>
+              </div>
+            </div>
+            <div v-if="!chatrooms.length" class="empty-mini">无群聊</div>
+            <div v-if="chatrooms.length < chatroomsTotal" class="empty-mini">
+              <el-button text type="primary" @click="loadList('chatrooms',true)">加载更多（{{chatrooms.length}}/{{chatroomsTotal}}）</el-button>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 主区域 -->
+      <div class="main">
+        <!-- 搜索结果 -->
+        <template v-if="showSearch">
+          <div class="chat-title">
+            <div class="name">搜索“{{lastSearchKw}}”</div>
+            <div class="sid">共 {{searchTotal}} 条</div>
+            <div class="grow"></div>
+            <el-button size="small" @click="showSearch=false">返回聊天</el-button>
+          </div>
+          <div class="search-results" v-loading="searching">
+            <div v-for="(m,i) in searchResults" :key="i" class="sr-item">
+              <div class="sr-head"><span>👤 {{ m.sender_name || m.sender_id }}</span><span>🕒 {{ m.time }}</span></div>
+              <div class="sr-body" v-html="highlight(m.content)"></div>
+            </div>
+            <el-empty v-if="!searching && !searchResults.length" description="没有找到相关消息"></el-empty>
+          </div>
+        </template>
+
+        <!-- 聊天视图 -->
+        <template v-else-if="current">
+          <div class="chat-title">
+            <div class="avatar" :style="avatarStyle(current.talker)" style="width:34px;height:34px;flex:0 0 34px">{{ initial(current.title) }}</div>
+            <div>
+              <div class="name">{{ current.title }}</div>
+              <div class="sid">{{ shortGroupId(current.talker) }}</div>
+            </div>
+            <div class="grow"></div>
+            <el-button size="small" @click="openChat(current.talker,current.title)" :loading="loadingMsgs">刷新</el-button>
+          </div>
+          <div class="toolbar">
+            <el-date-picker v-model="timeRange" type="daterange" value-format="YYYY-MM-DD"
+                            start-placeholder="开始日期" end-placeholder="结束日期" size="default" style="width:260px;flex:0 0 260px"
+                            @change="applyFilters" unlink-panels></el-date-picker>
+            <el-input v-model="chatKeyword" placeholder="会话内关键词" clearable size="default" style="width:180px"
+                      @keyup.enter="applyFilters" @clear="applyFilters"></el-input>
+            <el-button @click="applyFilters" type="primary" plain>应用</el-button>
+            <div class="grow"></div>
+            <el-button @click="exportChat('csv')">导出 CSV</el-button>
+            <el-button @click="exportChat('text')">导出 TXT</el-button>
+          </div>
+          <div class="msg-scroll" v-loading="loadingMsgs" ref="msgScroll">
+            <template v-for="(m,idx) in messages" :key="m.seq+'-'+idx">
+              <div v-if="showDay(idx)" class="msg-day"><span>{{ dayOf(m.time) }}</span></div>
+              <div v-if="isSystem(m)" class="msg-system"><span>{{ m.content }}</span></div>
+              <div v-else class="msg-row" :class="[m.is_self?'right':'left', {'qq-mode': currentSource==='qq'}]">
+                <div class="avatar" :style="avatarStyle(m.sender||m.sender_name)">
+                  {{ initial(m.is_self ? '我' : (m.sender_name||m.sender)) }}
+                </div>
+                <div class="msg-col">
+                  <div class="msg-meta">
+                    {{ m.is_self ? '我' : (m.sender_name || m.sender || '') }}
+                    <span class="muted"> · {{ shortClock(m.time) }}</span>
+                  </div>
+                  <div class="bubble">
+                    <template v-if="parsed(m).tag">
+                      <span class="media-tag">{{ parsed(m).icon }} [{{ parsed(m).tag }}]</span>
+                      <span v-if="parsed(m).text"> {{ parsed(m).text }}</span>
+                    </template>
+                    <template v-else>{{ m.content || '（空）' }}</template>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <el-empty v-if="!loadingMsgs && !messages.length" description="该会话暂无消息（或不符合筛选条件）"></el-empty>
+          </div>
+          <div class="pager">
+            <el-pagination background layout="total, prev, pager, next, jumper"
+                           :total="msgTotal" :page-size="msgPageSize" :current-page="msgPage"
+                           @current-change="onPageChange"></el-pagination>
+          </div>
+        </template>
+
+        <!-- 未选择 -->
+        <template v-else>
+          <div class="chat-empty">
+            <div class="big">💬</div>
+            <div>从左侧选择一个会话 / 联系人 / 群聊开始查看</div>
+            <div style="font-size:12px">顶部可切换 微信 / QQ，或在搜索框输入关键词全局搜索消息</div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </el-container>
+</div>
+
+<script src="/web/vendor/vue.global.prod.js"></script>
+<script src="/web/vendor/element-plus.full.min.js"></script>
+<script src="/web/vendor/element-plus-zh-cn.min.js"></script>
+<script>
+const { createApp } = Vue;
+const { ElMessage } = ElementPlus;
+
+const COLORS = ['#07c160','#4a90e2','#f5a623','#e26d6d','#9b6dff','#26b3a5','#d16ba5','#5b8def','#f2795b','#3aa6a0'];
+function colorFor(str){ let h=0; const s=String(str||''); for(let i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))>>>0;} return COLORS[h%COLORS.length]; }
+function escHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+const app = createApp({
+  data(){
+    return {
+      health:'', listLoading:false, refreshing:false,
+      sources:[{id:'wx', name:'微信', ready:true}, {id:'qq', name:'QQ', ready:false}],
+      currentSource:'wx',
+      activeTab:'sessions', listFilter:'',
+      sessions:[], sessionsTotal:0,
+      contacts:[], contactsTotal:0,
+      chatrooms:[], chatroomsTotal:0,
+      current:null,
+      messages:[], msgTotal:0, msgPage:1, msgPageSize:50, loadingMsgs:false,
+      timeRange:null, chatKeyword:'',
+      globalKeyword:'', lastSearchKw:'', showSearch:false, searching:false, searchResults:[], searchTotal:0,
+    };
+  },
+  computed:{
+    healthText(){ return this.health==='ok' ? '服务正常' : (this.health ? '服务异常' : '连接中…'); }
+  },
+  async mounted(){
+    await this.initSources();
+    this.checkHealth();
+    const sp = new URLSearchParams(location.search);
+    const reqSrc = sp.get('source');
+    if(reqSrc && this.sources.some(s=>s.id===reqSrc && s.ready)) this.currentSource = reqSrc;
+    const tab = sp.get('tab'); if(tab && ['sessions','contacts','chatrooms'].includes(tab)) this.activeTab = tab;
+    this.loadList(this.activeTab);
+    const talker = sp.get('talker');
+    const q = sp.get('q');
+    if(talker){ this.openChat(talker, sp.get('title') || talker); }
+    else if(q){ this.globalKeyword = q; this.doSearch(); }
+    setInterval(this.checkHealth, 15000);
+    this._pollTimer = setInterval(this.pollLatest, 8000);
+  },
+  methods:{
+    async api(path, params, withSource=true){
+      const url = new URL(path, window.location.origin);
+      if(withSource && this.currentSource) url.searchParams.set('source', this.currentSource);
+      if(params) Object.entries(params).forEach(([k,v])=>{ if(v!==undefined && v!==null && v!=='') url.searchParams.set(k,v); });
+      const resp = await fetch(url);
+      let data=null;
+      try{ data = await resp.json(); }catch(e){ data=null; }
+      if(!resp.ok){ throw new Error((data && data.error) ? data.error : ('HTTP '+resp.status)); }
+      return data;
+    },
+    async initSources(){
+      try{
+        const r = await this.api('/api/v1/sources', null, false);
+        if(r && Array.isArray(r.sources)) this.sources = r.sources;
+        if(r && r.default) this.currentSource = r.default;
+      }catch(e){}
+    },
+    async checkHealth(){
+      try{ const r=await this.api('/health', null, false); this.health = (r&&r.status==='ok')?'ok':'bad'; }
+      catch(e){ this.health='bad'; }
+    },
+    async manualRefresh(){
+      this.refreshing = true;
+      try{
+        const r = await fetch('/api/v1/refresh', { method:'POST' }).then(x=>x.json());
+        if(r.count > 0){
+          ElMessage.success('已同步更新 ' + r.count + ' 个数据库');
+          await this.reloadList();
+          if(this.current) await this.gotoLastPage();
+        } else {
+          ElMessage.info('已是最新数据');
+        }
+      }catch(e){ ElMessage.error('同步失败：'+e.message); }
+      finally{ this.refreshing = false; }
+    },
+    onSourceChange(){
+      this.current = null;
+      this.messages = [];
+      this.msgTotal = 0;
+      this.showSearch = false;
+      this.searchResults = [];
+      this.listFilter = '';
+      this.sessions = []; this.contacts = []; this.chatrooms = [];
+      this.loadList(this.activeTab, false);
+    },
+    initial(name){ const s=String(name||'?'); return s.trim().slice(0,1).toUpperCase(); },
+    avatarStyle(str){ return { background: colorFor(str) }; },
+    shortTime(t){ if(!t) return ''; return String(t).slice(5,16); },
+    shortClock(t){ if(!t) return ''; return String(t).slice(11,16); },
+    shortGroupId(s){ return String(s||'').replace('@chatroom','').replace('@qqgroup',''); },
+    dayOf(t){ return t ? String(t).slice(0,10) : ''; },
+    showDay(idx){ if(idx===0) return true; return this.dayOf(this.messages[idx].time)!==this.dayOf(this.messages[idx-1].time); },
+    isSystem(m){ return m.sender==='system' || m.type===10000; },
+    displayContact(c){ return c.remark || c.nick_name || c.alias || c.username; },
+    parsed(m){
+      const c = m.content || '';
+      const map = { image:'🖼️', video:'🎬', voice:'🎤', animation:'🎞️', location:'📍', link:'🔗', file:'📎', mini_program:'🧩', channel:'📣', quote:'💬', merge_forward:'📦', note:'📝', chatroom_notice:'📢', card:'🪪', share:'🔗', music:'🎵', pay:'💰', transfer:'💰', red_envelope:'🧧' };
+      const mt = c.match(/^\[([a-zA-Z_]+)\|?([\s\S]*)\]$/);
+      if(!mt || !(mt[1] in map)) return { tag:'', icon:'', text:'' };
+      return { tag: mt[1], icon: map[mt[1]], text: (mt[2]||'').trim() };
+    },
+    reloadList(){ this.loadList(this.activeTab, false); },
+    onTabChange(name){ this.loadList(name, false); },
+    async loadList(kind, append){
+      this.listLoading = true;
+      try{
+        const kw = this.listFilter || '';
+        if(kind==='sessions'){
+          if(!append){ this.sessions=[]; }
+          const limit = 200 + this.sessions.length;
+          const r = await this.api('/api/v1/session', { keyword: kw, limit: '100000', offset: 0 });
+          this.sessions = (r.items||[]).slice(0, limit);
+          this.sessionsTotal = r.total||0;
+        } else if(kind==='contacts'){
+          if(!append){ this.contacts=[]; }
+          const limit = 200 + this.contacts.length;
+          const r = await this.api('/api/v1/contact', { keyword: kw, limit: '100000', offset: 0 });
+          this.contacts = (r.items||[]).slice(0, limit);
+          this.contactsTotal = r.total||0;
+        } else if(kind==='chatrooms'){
+          if(!append){ this.chatrooms=[]; }
+          const limit = 200 + this.chatrooms.length;
+          const r = await this.api('/api/v1/chatroom', { keyword: kw, limit: '100000', offset: 0 });
+          this.chatrooms = (r.items||[]).slice(0, limit);
+          this.chatroomsTotal = r.total||0;
+        }
+      }catch(e){ ElMessage.error('加载失败：'+e.message); }
+      finally{ this.listLoading=false; }
+    },
+    filterParams(){
+      const p = {};
+      if(this.timeRange && this.timeRange.length===2){ p.time = this.timeRange[0] + ',' + this.timeRange[1]; }
+      if(this.chatKeyword) p.keyword = this.chatKeyword;
+      return p;
+    },
+    async openChat(talker, title){
+      this.current = { talker, title };
+      this.showSearch=false; this.timeRange=null; this.chatKeyword='';
+      await this.gotoLastPage();
+    },
+    async gotoLastPage(){
+      if(!this.current) return;
+      this.loadingMsgs=true;
+      try{
+        const probe = await this.api('/api/v1/chatlog', Object.assign({ talker:this.current.talker, limit:1, offset:0 }, this.filterParams()));
+        const total = probe.total||0;
+        this.msgTotal = total;
+        this.msgPage = Math.max(1, Math.ceil(total / this.msgPageSize));
+        await this.loadPage();
+      }catch(e){ ElMessage.error('加载消息失败：'+e.message); }
+      finally{ this.loadingMsgs=false; this.scrollBottom(); }
+    },
+    async loadPage(){
+      if(!this.current) return;
+      const offset = (this.msgPage-1)*this.msgPageSize;
+      const r = await this.api('/api/v1/chatlog', Object.assign({ talker:this.current.talker, limit:this.msgPageSize, offset }, this.filterParams()));
+      this.messages = r.items||[]; this.msgTotal = r.total||0;
+    },
+    async applyFilters(){ await this.gotoLastPage(); },
+    async onPageChange(p){
+      this.msgPage = p; this.loadingMsgs=true;
+      try{ await this.loadPage(); }catch(e){ ElMessage.error(e.message); }
+      finally{ this.loadingMsgs=false; this.scrollBottom(); }
+    },
+    scrollBottom(){ this.$nextTick(()=>{ const el=this.$refs.msgScroll; if(el) el.scrollTop = el.scrollHeight; }); },
+    async pollLatest(){
+      if(!this.current || this.showSearch || this.loadingMsgs) return;
+      const lastPage = Math.max(1, Math.ceil(this.msgTotal / this.msgPageSize));
+      if(this.msgPage !== lastPage) return;
+      try{
+        const offset = (this.msgPage-1)*this.msgPageSize;
+        const r = await this.api('/api/v1/chatlog', Object.assign({ talker:this.current.talker, limit:this.msgPageSize, offset }, this.filterParams()));
+        const newLast = Math.max(1, Math.ceil((r.total||0) / this.msgPageSize));
+        if(newLast !== this.msgPage){ this.msgPage = newLast; await this.loadPage(); }
+        else { this.messages = r.items||[]; this.msgTotal = r.total||0; }
+        this.scrollBottom();
+      }catch(e){ /* 静默 */ }
+    },
+    exportChat(fmt){
+      if(!this.current) return;
+      const url = new URL('/api/v1/chatlog', window.location.origin);
+      url.searchParams.set('source', this.currentSource);
+      url.searchParams.set('talker', this.current.talker);
+      url.searchParams.set('format', fmt);
+      url.searchParams.set('limit', '0');
+      const fp = this.filterParams();
+      Object.entries(fp).forEach(([k,v])=>url.searchParams.set(k,v));
+      window.open(url.toString(), '_blank');
+    },
+    async doSearch(){
+      const kw = (this.globalKeyword||'').trim();
+      if(!kw){ ElMessage.warning('请输入搜索关键词'); return; }
+      this.showSearch = true; this.searching=true; this.lastSearchKw=kw;
+      try{
+        const r = await this.api('/api/v1/search', { keyword: kw, limit:200, offset:0 });
+        this.searchResults = r.items||[]; this.searchTotal = r.total||0;
+      }catch(e){ ElMessage.error('搜索失败：'+e.message); this.searchResults=[]; }
+      finally{ this.searching=false; }
+    },
+    highlight(text){
+      const kw = this.lastSearchKw || '';
+      const safe = escHtml(text);
+      if(!kw) return safe;
+      const re = new RegExp('('+kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');
+      return safe.replace(re, '<mark>$1</mark>');
+    }
+  }
+});
+app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+app.mount('#app');
+</script>
+</body>
+</html>
