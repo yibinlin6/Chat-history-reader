@@ -1,0 +1,20 @@
+# 隐私敏感产物，严禁提交或外传
+wx4_keys.json
+qq_keys.json
+*_keys.json
+.cache/
+*.db
+*.db-wal
+*.db-shm
+*.decrypted.db
+*.decrypted.db*
+*.refreshing
+*.tmp
+server.out
+server.err
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
